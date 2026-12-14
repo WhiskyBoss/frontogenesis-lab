@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>鋒生過程實驗室 · Frontogenesis Lab</title>
+<style>
+:root{--bg:#0b1220;--card:#141e33;--card2:#1a2742;--ink:#e8eefc;--mut:#9db0d4;--acc:#ffb347;--acc2:#4fc3f7;--line:#2a3a5f}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;background:linear-gradient(180deg,#0b1220,#0e1830);color:var(--ink)}
+header{padding:20px 16px 8px;max-width:1180px;margin:auto}h1{margin:0;font-size:clamp(22px,4vw,34px)}h1 .en{color:var(--acc);font-size:.55em;display:block;letter-spacing:.04em}
+.sub{color:var(--mut);line-height:1.65;max-width:880px}.wrap{max-width:1180px;margin:auto;padding:12px 16px 28px;display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:900px){.wrap{grid-template-columns:minmax(0,1.9fr) minmax(280px,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+canvas{width:100%;height:auto;display:block;border-radius:10px;background:#081020}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}button{background:var(--card2);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer;font-size:14px}
+button:hover{border-color:var(--acc)}button.primary{background:var(--acc);color:#231600;border-color:var(--acc);font-weight:700}
+label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}label b{color:var(--ink);float:right}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}.stat{background:var(--card2);border-radius:10px;padding:10px}.stat .k{font-size:12px;color:var(--mut)}.stat .v{font-size:19px;font-weight:700;margin-top:2px}
+.eq{font-family:Georgia,serif;background:#0d1730;border:1px dashed var(--line);border-radius:10px;padding:10px 12px;line-height:1.7;font-size:14px;overflow-x:auto}
+.note{color:var(--mut);font-size:13px;line-height:1.7}.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-top:8px}
+.sw{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:-2px;margin-right:5px}
+footer{max-width:1180px;margin:auto;padding:0 16px 30px;color:var(--mut);font-size:12.5px;line-height:1.7}h2{font-size:17px;margin:4px 0 10px}
+</style>
+</head>
+<body>
+<header>
+<h1>鋒生過程實驗室<span class="en">FRONTOGENESIS LAB — DEFORMATION, Q-VECTORS &amp; SECONDARY CIRCULATION</span></h1>
+<p class="sub">變形風場如何把寬廣的溫度梯度擠壓成鋒面？調整輻合、切變與伸縮變形，即時量測 <b>Petterssen 鋒生函數</b>、溫度梯度放大與 Q 向量，並以簡化 Sawyer–Eliassen 方程求解鋒面次級環流（暖側上升、冷側下沉）。</p>
+</header>
+<div class="wrap">
+<section class="card">
+<h2>平面圖：位溫 θ 與變形風場</h2>
+<canvas id="cv" width="960" height="560" aria-label="位溫平面圖"></canvas>
+<div class="legend"><span><span class="sw" style="background:#e4572e"></span>暖空氣</span><span><span class="sw" style="background:#2e7fe4"></span>冷空氣</span><span>白線：等溫線（示意抽樣）</span><span>箭頭：風場</span></div>
+<div class="row">
+<button id="btnRun" class="primary">⏸ 暫停</button><button id="btnStep">單步</button><button id="btnReset">重設溫度場</button>
+</div>
+<div class="row" id="presets">
+<button data-preset="confluence">純輻合鋒生</button>
+<button data-preset="deformation">經典變形場</button>
+<button data-preset="shear">切變鋒生</button>
+<button data-preset="diffluence">輻散鋒消</button>
+<button data-preset="rotation">純旋轉（對照）</button>
+</div>
+<h2 style="margin-top:16px">跨鋒剖面：Sawyer–Eliassen 次級環流（示意流場）</h2>
+<canvas id="cv2" width="960" height="360" aria-label="次級環流剖面"></canvas>
+<p class="note">剖面為簡化 Sawyer–Eliassen 橢圓方程 N²ψ<sub>ss</sub>+f²ψ<sub>zz</sub>=2Q<sub>s</sub>（簡化） 的數值解（Gauss–Seidel 疊代），屬教學模型示意流場：鋒生強迫出熱力直接環流，暖側上升、冷側下沉，試圖恢復熱成風平衡。箭頭為非地轉環流 (u<sub>ag</sub>=−ψ<sub>z</sub>, w=ψ<sub>s</sub>)，垂直速度經放大繪製（示意）。</p>
+</section>
+<aside>
+<section class="card">
+<h2>風場控制（線性無輻散風場）</h2>
+<div class="eq">u = a·x + b·y<br>v = c·x − a·y</div>
+<label>a：輻合／伸縮（a&gt;0 擠壓鋒面）<b id="vA"></b></label><input id="inA" type="range" min="-0.5" max="0.5" step="0.02" value="0.22">
+<label>b：∂u/∂y 切變<b id="vB"></b></label><input id="inB" type="range" min="-0.6" max="0.6" step="0.02" value="0">
+<label>c：∂v/∂x 切變<b id="vC"></b></label><input id="inC" type="range" min="-0.6" max="0.6" step="0.02" value="0">
+<label>初始鋒面寬度 w<b id="vW"></b></label><input id="inW" type="range" min="0.25" max="1.2" step="0.05" value="0.7">
+<label>剖面鋒面傾斜（隨高度偏移）<b id="vTilt"></b></label><input id="inTilt" type="range" min="-1" max="1" step="0.05" value="0.35">
+<label>速度（每幀步數）<b id="vSpeed"></b></label><input id="inSpeed" type="range" min="1" max="10" step="1" value="2">
+</section>
+<section class="card" style="margin-top:14px">
+<h2>診斷量</h2>
+<div class="stats">
+<div class="stat"><div class="k">模式時間 t</div><div class="v" id="sT">0.0</div></div>
+<div class="stat"><div class="k">最大 |∇θ|</div><div class="v" id="sGrad">0</div></div>
+<div class="stat"><div class="k">鋒生函數 F 最大值</div><div class="v" id="sF">0</div></div>
+<div class="stat"><div class="k">鋒面寬度估計 Δθ/max|∇θ|</div><div class="v" id="sWidth">0</div></div>
+<div class="stat"><div class="k">總變形 D=√(E²+F²)</div><div class="v" id="sDef">0</div></div>
+<div class="stat"><div class="k">膨脹軸角 φ</div><div class="v" id="sPhi">0°</div></div>
+<div class="stat"><div class="k">次級環流 max|ψ|（示意）</div><div class="v" id="sPsi">0</div></div>
+<div class="stat"><div class="k">暖側平均 w（示意）</div><div class="v" id="sW">0</div></div>
+</div>
+<p class="note" id="verdict"></p>
+</section>
+<section class="card" style="margin-top:14px">
+<h2>理論</h2>
+<div class="eq">F = d|∇θ|/dt = −[θ<sub>x</sub>²u<sub>x</sub> + θ<sub>x</sub>θ<sub>y</sub>(v<sub>x</sub>+u<sub>y</sub>) + θ<sub>y</sub>²v<sub>y</sub>] / |∇θ|<br>Q = −( u<sub>x</sub>θ<sub>x</sub>+v<sub>x</sub>θ<sub>y</sub> , u<sub>y</sub>θ<sub>x</sub>+v<sub>y</sub>θ<sub>y</sub> )<br>E = u<sub>x</sub>−v<sub>y</sub>，F<sub>s</sub> = v<sub>x</sub>+u<sub>y</sub>，ζ = v<sub>x</sub>−u<sub>y</sub></div>
+<p class="note">等溫線與膨脹軸夾角 β 決定效率：F ≈ ½D|∇θ|cos2β。β&lt;45° 鋒生、β&gt;45° 鋒消。純旋轉不改變梯度大小——可切換對照組驗證。無因次單位，溫度場以半拉格朗日法平流（教學模型）。</p>
+</section>
+</aside>
+</div>
+<footer>免責聲明：本網站為非營利教育用途之教學模型，風場、次級環流與數值皆為理想化示意，不代表真實天氣，亦不構成天氣預報。Educational, non-commercial; schematic teaching model only.</footer>
+<script>
+(function(){
+'use strict';
+var NX=96,NY=64,X0=-3,X1=3,Y0=-2,Y1=2,DX=(X1-X0)/(NX-1),DY=(Y1-Y0)/(NY-1),DT=0.02,DTEMP=6;
+function createState(){
+  return {theta:new Float64Array(NX*NY),a:0.22,b:0,c:0,width:0.7,tilt:0.35,
+    dt:DT,time:0,steps:0,psi:null,se:null};
+}
+var S=createState();
+function wind(st,x,y){return [st.a*x+st.b*y, st.c*x-st.a*y];}
+function windGrad(st){return {ux:st.a,uy:st.b,vx:st.c,vy:-st.a};}
+function resetTheta(st){
+  st=st||S;
+  for(var j=0;j<NY;j++)for(var i=0;i<NX;i++){
+    var x=X0+i*DX,y=Y0+j*DY;
+    st.theta[j*NX+i]=-(DTEMP/2)*Math.tanh((y-(st.frontTilt||0)*x)/st.width);}
+  st.time=0;st.steps=0;return st;
+}
+function interp(f,x,y){
+  var fx=(x-X0)/DX,fy=(y-Y0)/DY;
+  fx=Math.max(0,Math.min(NX-1,fx));fy=Math.max(0,Math.min(NY-1,fy));
+  var i0=Math.min(NX-2,Math.floor(fx)),j0=Math.min(NY-2,Math.floor(fy));
+  var tx=fx-i0,ty=fy-j0;
+  var a=f[j0*NX+i0],b=f[j0*NX+i0+1],c=f[(j0+1)*NX+i0],d=f[(j0+1)*NX+i0+1];
+  return a*(1-tx)*(1-ty)+b*tx*(1-ty)+c*(1-tx)*ty+d*tx*ty;
+}
+function step(st){
+  st=st||S;var out=new Float64Array(NX*NY),dt=st.dt;
+  for(var j=0;j<NY;j++)for(var i=0;i<NX;i++){
+    var x=X0+i*DX,y=Y0+j*DY;
+    // RK2 back-trajectory in the linear wind field
+    var w1=wind(st,x,y),xm=x-0.5*dt*w1[0],ym=y-0.5*dt*w1[1];
+    var w2=wind(st,xm,ym);
+    out[j*NX+i]=interp(st.theta,x-dt*w2[0],y-dt*w2[1]);}
+  st.theta.set(out);st.time+=dt;st.steps++;return st;
+}
+function gradients(st){
+  st=st||S;var gx=new Float64Array(NX*NY),gy=new Float64Array(NX*NY);
+  for(var j=0;j<NY;j++)for(var i=0;i<NX;i++){
+    var ip=Math.min(NX-1,i+1),im=Math.max(0,i-1),jp=Math.min(NY-1,j+1),jm=Math.max(0,j-1);
+    gx[j*NX+i]=(st.theta[j*NX+ip]-st.theta[j*NX+im])/((ip-im)*DX);
+    gy[j*NX+i]=(st.theta[jp*NX+i]-st.theta[jm*NX+i])/((jp-jm)*DY);}
+  return {gx:gx,gy:gy};
+}
+/* Petterssen frontogenesis function F = d|grad theta|/dt */
+function frontogenesis(thx,thy,ux,uy,vx,vy){
+  var g=Math.hypot(thx,thy);if(g<1e-12)return 0;
+  return -(thx*thx*ux+thx*thy*(vx+uy)+thy*thy*vy)/g;
+}
+function qVector(thx,thy,ux,uy,vx,vy){
+  return [-(ux*thx+vx*thy),-(uy*thx+vy*thy)];
+}
+function deformation(a,b,c){
+  var E=2*a,Fs=b+c,zeta=c-b;
+  return {E:E,Fs:Fs,zeta:zeta,total:Math.hypot(E,Fs),
+    dilatationAngle:0.5*Math.atan2(Fs,E)};
+}
+/* Simplified Sawyer-Eliassen solve on cross-front (s,z) grid.
+   theta(s,z) = -(DTEMP/2) tanh((s - tilt*z)/w) + Gamma*z
+   Q_s = -(du_s/ds)(dtheta/ds), du_s/ds = -a  =>  Q_s = a*dtheta/ds
+   N2 psi_ss + f2 psi_zz = 2 Q_s (simplified schematic forcing; u=-psi_z, w=psi_s gives warm-side ascent) , psi=0 on boundary. (schematic) */
+var NS=49,NZ=25,S0=-3,S1=3,DS=(S1-S0)/(NS-1),DZ=1/(NZ-1);
+function solveSE(st,iters){
+  st=st||S;iters=iters||1200;
+  var N2=1.0,f2=0.35,psi=new Float64Array(NS*NZ),rhs=new Float64Array(NS*NZ);
+  var w=Math.max(0.12,st.width*Math.exp(-Math.max(0,st.a)*Math.min(st.time,3)));
+  var i,k;
+  for(k=0;k<NZ;k++)for(i=0;i<NS;i++){
+    var s=S0+i*DS,z=k*DZ,se=(s-st.tilt*z)/w;
+    var sech=1/Math.cosh(se);
+    // dtheta/ds = -(DTEMP/(2w)) sech^2 ; Q_s = a*dtheta/ds (single-signed peak at front)
+    var dth=-(DTEMP/(2*w))*sech*sech;
+    rhs[k*NS+i]=2*st.a*dth*Math.exp(-z/0.85);}
+  var cs=N2/(DS*DS),cz=f2/(DZ*DZ),den=2*cs+2*cz;
+  for(var it=0;it<iters;it++){
+    var maxd=0;
+    for(k=1;k<NZ-1;k++)for(i=1;i<NS-1;i++){
+      var n=k*NS+i;
+      var val=(cs*(psi[n-1]+psi[n+1])+cz*(psi[n-NS]+psi[n+NS])-rhs[n])/den;
+      maxd=Math.max(maxd,Math.abs(val-psi[n]));psi[n]=val;}
+    if(maxd<1e-10)break;}
+  // residual + circulation diagnostics
+  var res=0,cnt=0,mx=0,warmW=0,warmN=0,coldW=0,coldN=0;
+  for(k=1;k<NZ-1;k++)for(i=1;i<NS-1;i++){
+    var n=k*NS+i,s2=S0+i*DS;
+    var lap=N2*(psi[n-1]-2*psi[n]+psi[n+1])/(DS*DS)+f2*(psi[n-NS]-2*psi[n]+psi[n+NS])/(DZ*DZ);
+    res+=(lap-rhs[n])*(lap-rhs[n]);cnt++;mx=Math.max(mx,Math.abs(psi[n]));
+    var wv=(psi[n+1]-psi[n-1])/(2*DS);
+    if(s2<-0.1&&s2>-0.9){warmW+=wv;warmN++;}
+    if(s2>0.1&&s2<0.9){coldW+=wv;coldN++;}}
+  var out={psi:psi,rhs:rhs,NS:NS,NZ:NZ,maxAbsPsi:mx,
+    residualRMS:Math.sqrt(res/cnt),rhsRMS:0,
+    warmMeanW:warmN?warmW/warmN:0,coldMeanW:coldN?coldW/coldN:0,widthUsed:w};
+  var rr=0;for(i=0;i<rhs.length;i++)rr+=rhs[i]*rhs[i];
+  out.rhsRMS=Math.sqrt(rr/rhs.length);
+  st.se=out;return out;
+}
+function diagnostics(st){
+  st=st||S;var g=gradients(st),wg=windGrad(st);
+  var maxG=0,maxF=-1e9,minF=1e9,sumF=0,cnt=0,i;
+  for(i=0;i<NX*NY;i++){
+    var mag=Math.hypot(g.gx[i],g.gy[i]);
+    var F=frontogenesis(g.gx[i],g.gy[i],wg.ux,wg.uy,wg.vx,wg.vy);
+    maxG=Math.max(maxG,mag);maxF=Math.max(maxF,F);minF=Math.min(minF,F);
+    if(mag>0.3*maxG){sumF+=F;cnt++;}}
+  var def=deformation(st.a,st.b,st.c);
+  return {time:st.time,maxGrad:maxG,maxF:maxF,minF:minF,
+    meanFrontF:cnt?sumF/cnt:0,frontWidth:maxG>0?DTEMP/maxG:Infinity,
+    deformation:def};
+}
+var PRESETS={confluence:{a:0.22,b:0,c:0},deformation:{a:0.14,b:0.28,c:0.28},
+  shear:{a:0,b:-0.45,c:0,frontTilt:-0.35},diffluence:{a:-0.22,b:0,c:0},rotation:{a:0,b:-0.4,c:0.4}};
+function preset(name,st){st=st||S;var p=PRESETS[name];if(!p)return st;
+  st.a=p.a;st.b=p.b;st.c=p.c;st.frontTilt=p.frontTilt||0;resetTheta(st);return st;}
+/* ---------- UI ---------- */
+function $(id){return document.getElementById(id);}
+var cv=$('cv'),cv2=$('cv2'),ctx=null,ctx2=null;
+try{ctx=cv.getContext('2d');}catch(e){ctx=null;}
+try{ctx2=cv2.getContext('2d');}catch(e){ctx2=null;}
+var running=true,speed=2;
+function color(t){
+  var v=Math.max(-1,Math.min(1,t/(DTEMP/2)));
+  if(v>=0)return 'rgb('+Math.round(60+195*v)+','+Math.round(70+40*(1-v))+','+Math.round(110-70*v)+')';
+  v=-v;return 'rgb('+Math.round(60-30*v)+','+Math.round(80+60*v)+','+Math.round(110+145*v)+')';
+}
+function draw(){
+  if(!ctx)return;var W=cv.width,H=cv.height,cw=W/NX,ch=H/NY,i,j;
+  for(j=0;j<NY;j++)for(i=0;i<NX;i++){ctx.fillStyle=color(S.theta[j*NX+i]);
+    ctx.fillRect(i*cw,H-(j+1)*ch,cw+1,ch+1);}
+  // isotherms: mark cells crossing levels
+  ctx.fillStyle='rgba(255,255,255,0.75)';
+  var levels=[-2,-1,0,1,2];
+  for(j=0;j<NY-1;j++)for(i=0;i<NX;i++)for(var L=0;L<levels.length;L++){
+    var t0=S.theta[j*NX+i],t1=S.theta[(j+1)*NX+i];
+    if((t0-levels[L])*(t1-levels[L])<0)
+      ctx.fillRect(i*cw,H-(j+1)*ch,cw,1.6);}
+  // wind arrows
+  ctx.strokeStyle='rgba(255,255,255,0.9)';ctx.fillStyle='rgba(255,255,255,0.9)';ctx.lineWidth=1.4;
+  for(j=3;j<NY;j+=6)for(i=3;i<NX;i+=7){
+    var x=X0+i*DX,y=Y0+j*DY,w=wind(S,x,y);
+    var px=(x-X0)/(X1-X0)*W,py=H-(y-Y0)/(Y1-Y0)*H;
+    var ex=px+w[0]*55,ey=py-w[1]*55;
+    ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(ex,ey);ctx.stroke();
+    var ang=Math.atan2(ey-py,ex-px);
+    ctx.beginPath();ctx.moveTo(ex,ey);
+    ctx.lineTo(ex-5*Math.cos(ang-0.45),ey-5*Math.sin(ang-0.45));
+    ctx.lineTo(ex-5*Math.cos(ang+0.45),ey-5*Math.sin(ang+0.45));
+    ctx.closePath();ctx.fill();}
+  ctx.fillStyle='rgba(255,255,255,0.85)';ctx.font='13px system-ui';
+  ctx.fillText('冷空氣（北）',10,18);ctx.fillText('暖空氣（南）',10,H-10);
+  ctx.fillText('t = '+S.time.toFixed(2),W-80,18);
+}
+function drawSE(){
+  if(!ctx2)return;var se=solveSE(S,700),W=cv2.width,H=cv2.height,i,k;
+  var cw=W/NS,ch=H/NZ;
+  for(k=0;k<NZ;k++)for(i=0;i<NS;i++){
+    var s=S0+i*DS,z=k*DZ;
+    var th=-(DTEMP/2)*Math.tanh((s-S.tilt*z)/se.widthUsed)+2.2*z;
+    ctx2.fillStyle=color(th-1.1);
+    ctx2.fillRect(i*cw,H-(k+1)*ch,cw+1,ch+1);}
+  // circulation arrows (schematic, w amplified)
+  ctx2.strokeStyle='rgba(255,255,255,0.92)';ctx2.fillStyle='rgba(255,255,255,0.92)';ctx2.lineWidth=1.5;
+  var psi=se.psi,scale=se.maxAbsPsi>0?2600/se.maxAbsPsi:0;
+  for(k=2;k<NZ-1;k+=3)for(i=2;i<NS-1;i+=4){
+    var n=k*NS+i;
+    var u=-(psi[n+NS]-psi[n-NS])/(2*DZ),w=(psi[n+1]-psi[n-1])/(2*DS);
+    var px=(i+0.5)*cw,py=H-(k+0.5)*ch;
+    var ex=px+u*scale*0.012,ey=py-w*scale*0.05;
+    if(Math.hypot(ex-px,ey-py)<2)continue;
+    ctx2.beginPath();ctx2.moveTo(px,py);ctx2.lineTo(ex,ey);ctx2.stroke();
+    var ang=Math.atan2(ey-py,ex-px);
+    ctx2.beginPath();ctx2.moveTo(ex,ey);
+    ctx2.lineTo(ex-5*Math.cos(ang-0.45),ey-5*Math.sin(ang-0.45));
+    ctx2.lineTo(ex-5*Math.cos(ang+0.45),ey-5*Math.sin(ang+0.45));
+    ctx2.closePath();ctx2.fill();}
+  ctx2.fillStyle='rgba(255,255,255,0.9)';ctx2.font='13px system-ui';
+  ctx2.fillText('暖側 ↑ 上升',30,H-12);ctx2.fillText('冷側 ↓ 下沉',W-120,H-12);
+  ctx2.fillText('高度 z ↑',10,18);
+  return se;
+}
+function refresh(){
+  var d=diagnostics(S);
+  $('sT').textContent=d.time.toFixed(2);
+  $('sGrad').textContent=d.maxGrad.toFixed(2);
+  $('sF').textContent=d.maxF.toFixed(3);
+  $('sWidth').textContent=d.frontWidth.toFixed(2);
+  $('sDef').textContent=d.deformation.total.toFixed(3);
+  $('sPhi').textContent=(d.deformation.dilatationAngle*180/Math.PI).toFixed(0)+'°';
+  if(S.se){$('sPsi').textContent=S.se.maxAbsPsi.toFixed(3);
+    $('sW').textContent=S.se.warmMeanW.toFixed(3);}
+  $('verdict').textContent=d.maxF>0.02?'目前為鋒生狀態：梯度被擠壓放大，次級環流增強。'
+    :(d.maxF<-0.02?'目前為鋒消狀態：梯度被拉開減弱。':'接近中性：梯度大小大致不變（如純旋轉）。');
+  $('vA').textContent=S.a.toFixed(2);$('vB').textContent=S.b.toFixed(2);
+  $('vC').textContent=S.c.toFixed(2);$('vW').textContent=S.width.toFixed(2);
+  $('vTilt').textContent=S.tilt.toFixed(2);$('vSpeed').textContent=speed;
+}
+function syncSliders(){$('inA').value=S.a;$('inB').value=S.b;$('inC').value=S.c;$('inW').value=S.width;$('inTilt').value=S.tilt;}
+function bind(id,fn){$(id).addEventListener('input',function(e){fn(parseFloat(e.target.value));draw();drawSE();refresh();});}
+bind('inA',function(v){S.a=v;});bind('inB',function(v){S.b=v;});bind('inC',function(v){S.c=v;});
+bind('inW',function(v){S.width=v;resetTheta(S);});
+bind('inTilt',function(v){S.tilt=v;});
+bind('inSpeed',function(v){speed=v;});
+$('btnRun').addEventListener('click',function(){running=!running;this.textContent=running?'⏸ 暫停':'▶ 運行';});
+$('btnStep').addEventListener('click',function(){step(S);draw();drawSE();refresh();});
+$('btnReset').addEventListener('click',function(){resetTheta(S);draw();drawSE();refresh();});
+Array.prototype.forEach.call(document.querySelectorAll('#presets button'),function(b){
+  b.addEventListener('click',function(){preset(b.getAttribute('data-preset'));syncSliders();draw();drawSE();refresh();});});
+resetTheta(S);draw();drawSE();refresh();
+if(ctx&&typeof requestAnimationFrame==='function'){
+  var frame=0;
+  (function loop(){requestAnimationFrame(loop);if(!running)return;
+    for(var n=0;n<speed;n++)step(S);draw();
+    if(++frame%10===0){drawSE();refresh();}})();
+}
+window.__app={NX:NX,NY:NY,DT:DT,DTEMP:DTEMP,NS:NS,NZ:NZ,
+  get state(){return S;},createState:createState,step:step,resetTheta:resetTheta,
+  wind:wind,windGrad:windGrad,gradients:gradients,frontogenesis:frontogenesis,
+  qVector:qVector,deformation:deformation,solveSE:solveSE,
+  diagnostics:diagnostics,preset:preset,PRESETS:PRESETS};
+})();
+</script>
+</body>
+</html>
